@@ -118,8 +118,8 @@ BUILTIN_MODELS: list[ModelInfo] = [
             "served-model-name": "DeepSeek-V4.1-Flash",
             "disable-shared-experts-fusion": True,
         },
-        description="DeepSeek V4.1-Flash MoE model (native MXFP4 experts, successor to V4-Flash)",
-        description_zh="DeepSeek V4.1-Flash MoE 模型（原生 MXFP4 专家，V4-Flash 后继版本）",
+        description="DeepSeek V4.1-Flash MoE model (native MXFP4 experts, successor to V4-Flash). Backend support is not yet released; launch can fail until the SGLang implementation lands.",
+        description_zh="DeepSeek V4.1-Flash MoE 模型（原生 MXFP4 专家，V4-Flash 后继版本）。后端支持尚未发布，在 SGLang 实现合入前启动可能失败。",
     ),
     ModelInfo(
         name="Kimi-K2-Thinking",
@@ -520,7 +520,7 @@ def compute_qwen38_flash_next_gpu_experts(tensor_parallel_size: int, vram_per_gp
         return int(0)
     total_vram = int(tensor_parallel_size * (vram_per_gpu_gb - per_gpu_gb))
 
-    return total_vram // 1
+    return min(total_vram // 1, 512)
 
 
 # Model name to computation function mapping
