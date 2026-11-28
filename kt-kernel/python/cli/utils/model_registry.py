@@ -102,6 +102,26 @@ BUILTIN_MODELS: list[ModelInfo] = [
         description_zh="DeepSeek V4-Flash MoE 模型（原生 MXFP4 专家，MQA + 稀疏索引注意力）",
     ),
     ModelInfo(
+        name="DeepSeek-V4.1-Flash",
+        hf_repo="deepseek-ai/DeepSeek-V4.1-Flash",
+        aliases=["deepseek-v4.1-flash", "deepseek-v4.1", "dsv4.1", "v4.1-flash", "v4.1"],
+        type="moe",
+        default_params={
+            "kt-method": "MXFP4",
+            "kt-gpu-prefill-token-threshold": 4096,
+            "attention-backend": "flashinfer",
+            "max-total-tokens": 100000,
+            "max-running-requests": 16,
+            "chunked-prefill-size": 32768,
+            "mem-fraction-static": 0.80,
+            "watchdog-timeout": 3000,
+            "served-model-name": "DeepSeek-V4.1-Flash",
+            "disable-shared-experts-fusion": True,
+        },
+        description="DeepSeek V4.1-Flash MoE model (native MXFP4 experts, successor to V4-Flash). Backend support is not yet released; launch can fail until the SGLang implementation lands.",
+        description_zh="DeepSeek V4.1-Flash MoE 模型（原生 MXFP4 专家，V4-Flash 后继版本）。后端支持尚未发布，在 SGLang 实现合入前启动可能失败。",
+    ),
+    ModelInfo(
         name="Kimi-K2-Thinking",
         hf_repo="moonshotai/Kimi-K2-Thinking",
         aliases=["kimi-k2-thinking", "kimi-thinking", "k2-thinking", "kimi", "k2"],
@@ -216,6 +236,26 @@ BUILTIN_MODELS: list[ModelInfo] = [
         description="MiniMax M2.7 MoE model",
         description_zh="MiniMax M2.7 MoE 模型",
         max_tensor_parallel_size=4,  # M2.7 follows the M2 family 4-way tensor parallelism limit
+    ),
+    ModelInfo(
+        name="Qwen3.8-Flash-Next",
+        hf_repo="Qwen/Qwen3.8-Flash-Next",
+        aliases=["qwen3.8-flash-next", "qwen3.8-flash", "qwen4_exp", "qwen4-exp", "flash-next"],
+        type="moe",
+        default_params={
+            "kt-method": "FP8",
+            "kt-gpu-prefill-token-threshold": 4096,
+            "attention-backend": "flashinfer",
+            "max-total-tokens": 100000,
+            "max-running-requests": 16,
+            "chunked-prefill-size": 32768,
+            "mem-fraction-static": 0.80,
+            "watchdog-timeout": 3000,
+            "served-model-name": "Qwen3.8-Flash-Next",
+            "disable-shared-experts-fusion": True,
+        },
+        description="Qwen3.8-Flash-Next MoE model (qwen4_exp: 125B/6B active, 36 GDN + 12 QSA layers, 51B PLE n-gram tables)",
+        description_zh="Qwen3.8-Flash-Next MoE 模型（qwen4_exp：125B 参数 / 6B 激活，含 51B PLE n-gram 表）",
     ),
 ]
 
@@ -469,6 +509,20 @@ def compute_minimax_m2_gpu_experts(tensor_parallel_size: int, vram_per_gpu_gb: f
     return total_vram // 1
 
 
+def compute_qwen38_flash_next_gpu_experts(tensor_parallel_size: int, vram_per_gpu_gb: float) -> int:
+    """Compute kt-num-gpu-experts for Qwen3.8-Flash-Next (FP8 experts, ~1 byte/param).
+
+    Top-10-of-512 routing concentrates expert traffic, so a small hotness-aware
+    GPU-resident expert set carries a disproportionate share of activations.
+    """
+    per_gpu_gb = 16
+    if vram_per_gpu_gb < per_gpu_gb:
+        return int(0)
+    total_vram = int(tensor_parallel_size * (vram_per_gpu_gb - per_gpu_gb))
+
+    return min(total_vram // 1, 512)
+
+
 # Model name to computation function mapping
 MODEL_COMPUTE_FUNCTIONS: dict[str, Callable[[int, float], int]] = {
     "DeepSeek-V3-0324": compute_deepseek_v3_gpu_experts,
@@ -480,4 +534,6 @@ MODEL_COMPUTE_FUNCTIONS: dict[str, Callable[[int, float], int]] = {
     "MiniMax-M2.1": compute_minimax_m2_gpu_experts,  # Same as M2
     "MiniMax-M3": compute_minimax_m2_gpu_experts,  # MXFP8 ~1 byte/param, same budget as FP8 M2
     "MiniMax-M2.7": compute_minimax_m2_gpu_experts,  # Same as M2
+    "DeepSeek-V4.1-Flash": compute_deepseek_v4_gpu_experts,  # Same MXFP4 budget as V4-Flash
+    "Qwen3.8-Flash-Next": compute_qwen38_flash_next_gpu_experts,
 }
